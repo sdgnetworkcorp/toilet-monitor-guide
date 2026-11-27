@@ -135,7 +135,8 @@ def _human(seconds):
 
 def flush_message(flushes_today, flushes_total, when):
     """The Slack text for one flush."""
-    at = datetime.fromtimestamp(when).strftime("%-I:%M %p")
+    dt = datetime.fromtimestamp(when)
+    at = "%d:%02d %s" % (dt.hour % 12 or 12, dt.minute, "AM" if dt.hour < 12 else "PM")
     return (":toilet: *FLUSH!* The toilet just flushed at %s.\n"
             "That's the %s flush today (%d all time)." % (at, _ordinal(flushes_today), flushes_total))
 
@@ -167,9 +168,14 @@ def post_slack(text):
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             body = r.read().decode("utf-8", "replace")
-        if body.startswith("{") and not json.loads(body).get("ok", True):
-            print("slack: refused: %s" % body[:200], flush=True)
-            return False
+        stripped = body.lstrip()
+        if stripped.startswith("{"):
+            try:
+                if not json.loads(stripped).get("ok", True):
+                    print("slack: refused: %s" % body[:200], flush=True)
+                    return False
+            except (ValueError, TypeError):
+                pass
         return True
     except Exception as e:  # network down, bad token: log it and keep counting
         print("slack: failed: %s" % e, flush=True)
